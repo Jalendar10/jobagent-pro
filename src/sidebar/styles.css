@@ -1,0 +1,75 @@
+:root {
+  color-scheme: light;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #1d2c2a;
+  background: #fbfaf7;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; width: 100%; min-width: 320px; background: #fbfaf7; }
+button, input, textarea, select { font: inherit; }
+button { border: 0; border-radius: 8px; background: #153e3b; color: #fff; min-height: 34px; padding: 0 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+button.secondary { background: #e9e5dc; color: #213533; }
+button.iconButton { width: 36px; padding: 0; background: #edf2ef; color: #153e3b; }
+
+.shell { height: 100vh; min-height: 560px; display: grid; grid-template-rows: auto auto auto auto 1fr auto auto; background: #fbfaf7; border-left: 1px solid #d8ded9; }
+.topbar { padding: 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e2e4df; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.logo { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: #153e3b; color: #fff; flex: 0 0 auto; }
+h1 { margin: 0; font-size: 16px; line-height: 1.1; }
+h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; color: #52615e; letter-spacing: 0; }
+p { margin: 0; }
+.brand p { margin-top: 3px; font-size: 12px; color: #6b7774; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 235px; }
+.live, .idle { display: inline-flex; margin-left: 5px; align-items: center; gap: 4px; font-weight: 800; }
+.live { color: #157f63; }
+.idle { color: #7a827f; }
+
+.sessionRail { display: flex; gap: 8px; padding: 10px 12px; overflow-x: auto; border-bottom: 1px solid #e9e7e1; }
+.sessionPill { min-width: 88px; max-width: 140px; height: 30px; padding: 0 10px; background: #ebe8df; color: #35443f; justify-content: space-between; font-size: 12px; }
+.sessionPill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sessionPill.active { background: #d9ebe4; color: #153e3b; outline: 1px solid #99c8bb; }
+.sessionPill b, .dot { width: 7px; height: 7px; border-radius: 50%; background: #2a9d8f; flex: 0 0 auto; }
+
+.viewTabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px 12px; border-bottom: 1px solid #e7e4dc; }
+.viewTabs button { background: transparent; color: #52615e; min-height: 30px; font-size: 12px; }
+.viewTabs button.active { background: #153e3b; color: white; }
+.notice { margin: 8px 12px 0; padding: 8px 9px; border-radius: 8px; border: 1px solid #c9e1d7; background: #eef7f2; color: #213533; font-size: 12px; line-height: 1.35; }
+.inlineNotice { margin: 8px 0; }
+
+.chatLog { overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.message { background: #fff; border: 1px solid #e2e4df; border-radius: 8px; padding: 9px; box-shadow: 0 1px 2px rgba(21, 62, 59, .04); }
+.message.user { background: #eef7f2; border-color: #c9e1d7; }
+.message span { color: #77817e; font-size: 11px; }
+.message p { margin-top: 4px; font-size: 13px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.queue { border-top: 1px solid #e7e4dc; padding: 11px 12px; background: #f6f3ed; }
+.queue p { color: #737d79; font-size: 12px; }
+.queueRow { display: flex; align-items: center; gap: 8px; min-height: 30px; font-size: 13px; }
+
+.commandBar { padding: 10px 12px 12px; border-top: 1px solid #dedfd9; background: #fbfaf7; }
+textarea, input, select { width: 100%; border: 1px solid #ccd5d1; border-radius: 8px; background: #fff; color: #1d2c2a; padding: 9px; outline: none; }
+textarea:focus, input:focus, select:focus { border-color: #2a9d8f; box-shadow: 0 0 0 3px rgba(42, 157, 143, .13); }
+.commandActions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
+
+.panelView { overflow: auto; padding: 13px 12px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.field { display: grid; gap: 5px; margin-bottom: 10px; }
+.field.full { margin-top: 10px; }
+.field span, .settingRow span { color: #52615e; font-size: 12px; font-weight: 700; }
+.settingRow { min-height: 42px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; border-bottom: 1px solid #e9e7e1; }
+.settingRow input[type="checkbox"] { width: 18px; height: 18px; }
+.settingRow input[type="range"] { width: 130px; padding: 0; }
+.splitHeader { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.jobRows { display: grid; gap: 8px; }
+.jobRow { display: grid; gap: 3px; padding: 10px; border: 1px solid #e2e4df; border-radius: 8px; background: #fff; }
+.jobRow strong { font-size: 13px; }
+.jobRow span, .jobRow a { font-size: 12px; color: #63706d; overflow-wrap: anywhere; }
+.jobRow a { color: #166f63; font-weight: 700; }
+.resumeBox { margin: 12px 0; padding: 10px; border: 1px solid #e2e4df; border-radius: 8px; background: #fff; }
+.fileDrop { min-height: 44px; display: grid; place-items: center; border: 1px dashed #98aaa4; border-radius: 8px; background: #f7faf8; color: #35443f; font-size: 13px; font-weight: 700; cursor: pointer; margin-bottom: 10px; padding: 8px; text-align: center; }
+.fileDrop input { display: none; }
+.atsPanel { display: grid; gap: 5px; margin: 10px 0; padding: 9px; border-radius: 8px; background: #f6f3ed; border: 1px solid #e3dfd4; }
+.atsPanel strong { font-size: 15px; color: #153e3b; }
+.atsPanel span { font-size: 12px; color: #52615e; line-height: 1.35; overflow-wrap: anywhere; }
+.fullButton { width: 100%; margin-top: 4px; }
+.helperText { margin: 2px 0 10px; color: #63706d; font-size: 12px; line-height: 1.4; }
