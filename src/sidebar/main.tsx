@@ -5,7 +5,8 @@ import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import mammoth from 'mammoth/mammoth.browser';
 import './styles.css';
 
-const runtime = chrome.runtime;
+const extensionApi = globalThis.chrome;
+const runtime = extensionApi?.runtime;
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/legacy/build/pdf.worker.mjs', import.meta.url).toString();
 
 type Provider = 'local' | 'ollama' | 'openai' | 'codex' | 'anthropic' | 'custom';
@@ -137,22 +138,22 @@ function App() {
 
   useEffect(() => {
     refresh();
-    chrome.storage.local.get(['jobagent_settings', 'jobagent_profile']).then((data: Record<string, unknown>) => {
+    extensionApi?.storage.local.get(['jobagent_settings', 'jobagent_profile']).then((data: Record<string, unknown>) => {
       setSettings({ ...defaultSettings, ...((data.jobagent_settings || {}) as Partial<SettingsState>) });
       setProfile({ ...defaultProfile, ...((data.jobagent_profile || {}) as Partial<ProfileState>) });
     });
     const listener = (message: { type?: string }) => {
       if (message.type === 'SESSION_UPDATED' || message.type === 'ACTIVE_TAB_CHANGED') refresh();
     };
-    runtime.onMessage.addListener(listener);
-    return () => runtime.onMessage.removeListener(listener);
+    runtime?.onMessage.addListener(listener);
+    return () => runtime?.onMessage.removeListener(listener);
   }, []);
 
   async function refresh() {
     const data = await sendMessage<BootstrapState>({ type: 'GET_BOOTSTRAP' });
     if (data?.ok) setBootstrap(data);
     else setNotice(data?.error || 'Extension background is not available. Reload the extension.');
-    chrome.storage.local.get(['jobagent_settings', 'jobagent_profile']).then((stored: Record<string, unknown>) => {
+    extensionApi?.storage.local.get(['jobagent_settings', 'jobagent_profile']).then((stored: Record<string, unknown>) => {
       if (stored.jobagent_settings) setSettings({ ...defaultSettings, ...(stored.jobagent_settings as Partial<SettingsState>) });
       if (stored.jobagent_profile) setProfile({ ...defaultProfile, ...(stored.jobagent_profile as Partial<ProfileState>) });
     });
@@ -177,7 +178,7 @@ function App() {
 
   async function saveSettings(next: SettingsState) {
     try {
-      await chrome.storage.local.set({ jobagent_settings: next });
+      await extensionApi?.storage.local.set({ jobagent_settings: next });
       setSettings(next);
       setNotice('Settings saved.');
     } catch (error) {
@@ -192,7 +193,7 @@ function App() {
       return;
     }
     try {
-      await chrome.storage.local.set({ jobagent_profile: next });
+      await extensionApi?.storage.local.set({ jobagent_profile: next });
       setProfile(next);
       setNotice('Profile saved.');
     } catch (error) {
@@ -644,6 +645,7 @@ createRoot(rootElement).render(<App />);
 
 async function sendMessage<T extends Record<string, unknown> = Record<string, unknown>>(message: Record<string, unknown>): Promise<ApiResponse<T>> {
   try {
+    if (!runtime) return { ok: false, error: 'Extension runtime is not available.' } as ApiResponse<T>;
     return await runtime.sendMessage(message) as ApiResponse<T>;
   } catch (error) {
     return { ok: false, error: errorMessage(error) } as ApiResponse<T>;
