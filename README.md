@@ -6,6 +6,7 @@ AI-assisted Chrome MV3 extension scaffold with a persistent side panel, per-tab 
 
 ```bash
 npm install
+npm run typecheck
 npm run build
 ```
 
@@ -20,7 +21,7 @@ Open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and
 ## What is implemented
 
 - Manifest V3 extension with Chrome Side Panel API.
-- React side panel with session tabs, agent chat log, task queue, command bar, profile editor, settings, and job log.
+- React + TypeScript side panel with session tabs, agent chat log, task queue, command bar, profile editor, settings, and job log.
 - Chat-first command flow: messages like `apply`, `read this job`, `check ATS score`, and `create resume` read the active URL automatically and perform safe local actions before calling a remote/local LLM.
 - AI mode settings for Local built-in chat, Ollama, OpenAI/ChatGPT API, Codex-style OpenAI model usage, Anthropic, and custom endpoints.
 - Model discovery from Settings: Ollama loads installed local models, OpenAI/Codex loads available API models after an API key is entered, Anthropic shows supported defaults, and custom endpoints can expose `/models`.

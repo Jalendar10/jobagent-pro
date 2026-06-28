@@ -5,25 +5,143 @@ import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import mammoth from 'mammoth/mammoth.browser';
 import './styles.css';
 
-const runtime = globalThis.chrome?.runtime;
+const runtime = chrome.runtime;
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/legacy/build/pdf.worker.mjs', import.meta.url).toString();
 
+type Provider = 'local' | 'ollama' | 'openai' | 'codex' | 'anthropic' | 'custom';
+type ViewName = 'agent' | 'profile' | 'jobs' | 'settings';
+
+type LlmSettings = {
+  provider: Provider;
+  model: string;
+  ollamaEndpoint: string;
+  apiKey: string;
+  baseUrl: string;
+};
+
+type SettingsState = {
+  llm: LlmSettings;
+  requireConfirmation: boolean;
+  actionDelayMs: number;
+  maxApplicationsPerSession: number;
+};
+
+type AtsResult = {
+  score: number;
+  matchedKeywords: string[];
+  missingKeywords: string[];
+  matchedSkills: string[];
+  recruiterSummary: string;
+};
+
+type ResumeVersion = {
+  id: string;
+  filename: string;
+  createdAt: string;
+  atsScore: number;
+  missingKeywords: string[];
+  source: string;
+  content: string;
+};
+
+type ProfileState = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  linkedinUrl: string;
+  githubUrl: string;
+  currentTitle: string;
+  desiredSalary: string;
+  skills: string[];
+  resumeText: string;
+  resumeVersions: ResumeVersion[];
+  resumeFileName?: string;
+  resumeUploadedAt?: string;
+  latestAtsResult?: AtsResult | null;
+  latestGeneratedResume?: string;
+  latestResumeFilename?: string;
+};
+
+type ChatEntry = {
+  id: string;
+  role: 'user' | 'agent';
+  text: string;
+  timestamp: number;
+};
+
+type TaskItem = {
+  id: string;
+  label: string;
+  status?: string;
+};
+
+type SessionState = {
+  id: string;
+  tabId: number;
+  title: string;
+  host: string;
+  status: 'idle' | 'running' | 'paused' | 'complete' | string;
+  chatLog: ChatEntry[];
+  taskQueue: TaskItem[];
+};
+
+type ActiveTab = {
+  id: number;
+  title?: string;
+  url?: string;
+};
+
+type JobRecord = {
+  id: string;
+  jobTitle?: string;
+  company?: string;
+  location?: string;
+  jobUrl?: string;
+};
+
+type BootstrapState = {
+  sessions: SessionState[];
+  jobs: JobRecord[];
+  activeSession: SessionState | null;
+  activeTab: ActiveTab | null;
+};
+
+type JobDetails = {
+  title?: string;
+  company?: string;
+  location?: string;
+  salary?: string;
+  description?: string;
+};
+
+type PageState = {
+  text?: string;
+  cleanedText?: string;
+  jobDetails?: JobDetails;
+};
+
+type ApiResponse<T = Record<string, unknown>> = T & {
+  ok?: boolean;
+  error?: string;
+};
+
 function App() {
-  const [bootstrap, setBootstrap] = useState({ sessions: [], jobs: [], activeSession: null, activeTab: null });
+  const [bootstrap, setBootstrap] = useState<BootstrapState>({ sessions: [], jobs: [], activeSession: null, activeTab: null });
   const [goal, setGoal] = useState('');
-  const [view, setView] = useState('agent');
-  const [settings, setSettings] = useState(defaultSettings);
-  const [profile, setProfile] = useState(defaultProfile);
+  const [view, setView] = useState<ViewName>('agent');
+  const [settings, setSettings] = useState<SettingsState>(defaultSettings);
+  const [profile, setProfile] = useState<ProfileState>(defaultProfile);
   const [notice, setNotice] = useState('');
   const activeSession = bootstrap.activeSession;
 
   useEffect(() => {
     refresh();
-    chrome.storage.local.get(['jobagent_settings', 'jobagent_profile']).then((data) => {
-      setSettings({ ...defaultSettings, ...(data.jobagent_settings || {}) });
-      setProfile({ ...defaultProfile, ...(data.jobagent_profile || {}) });
+    chrome.storage.local.get(['jobagent_settings', 'jobagent_profile']).then((data: Record<string, unknown>) => {
+      setSettings({ ...defaultSettings, ...((data.jobagent_settings || {}) as Partial<SettingsState>) });
+      setProfile({ ...defaultProfile, ...((data.jobagent_profile || {}) as Partial<ProfileState>) });
     });
-    const listener = (message) => {
+    const listener = (message: { type?: string }) => {
       if (message.type === 'SESSION_UPDATED' || message.type === 'ACTIVE_TAB_CHANGED') refresh();
     };
     runtime.onMessage.addListener(listener);
@@ -31,12 +149,12 @@ function App() {
   }, []);
 
   async function refresh() {
-    const data = await sendMessage({ type: 'GET_BOOTSTRAP' });
+    const data = await sendMessage<BootstrapState>({ type: 'GET_BOOTSTRAP' });
     if (data?.ok) setBootstrap(data);
     else setNotice(data?.error || 'Extension background is not available. Reload the extension.');
-    chrome.storage.local.get(['jobagent_settings', 'jobagent_profile']).then((stored) => {
-      if (stored.jobagent_settings) setSettings({ ...defaultSettings, ...stored.jobagent_settings });
-      if (stored.jobagent_profile) setProfile({ ...defaultProfile, ...stored.jobagent_profile });
+    chrome.storage.local.get(['jobagent_settings', 'jobagent_profile']).then((stored: Record<string, unknown>) => {
+      if (stored.jobagent_settings) setSettings({ ...defaultSettings, ...(stored.jobagent_settings as Partial<SettingsState>) });
+      if (stored.jobagent_profile) setProfile({ ...defaultProfile, ...(stored.jobagent_profile as Partial<ProfileState>) });
     });
   }
 
@@ -57,20 +175,20 @@ function App() {
     await refresh();
   }
 
-  async function saveSettings(next) {
+  async function saveSettings(next: SettingsState) {
     try {
       await chrome.storage.local.set({ jobagent_settings: next });
       setSettings(next);
       setNotice('Settings saved.');
     } catch (error) {
-      setNotice(`Settings save failed: ${error.message}`);
+      setNotice(`Settings save failed: ${errorMessage(error)}`);
     }
   }
 
-  async function saveProfile(next) {
+  async function saveProfile(next: ProfileState) {
     const validation = validateProfile(next);
     if (!validation.ok) {
-      setNotice(validation.message);
+      setNotice(validation.message ?? 'Profile validation failed.');
       return;
     }
     try {
@@ -78,7 +196,7 @@ function App() {
       setProfile(next);
       setNotice('Profile saved.');
     } catch (error) {
-      setNotice(`Profile save failed: ${error.message}`);
+      setNotice(`Profile save failed: ${errorMessage(error)}`);
     }
   }
 
@@ -137,7 +255,7 @@ function App() {
   );
 }
 
-function AgentChat({ session }) {
+function AgentChat({ session }: { session: SessionState | null }) {
   const rows = session?.chatLog || [];
   return (
     <main className="chatLog">
@@ -151,7 +269,7 @@ function AgentChat({ session }) {
   );
 }
 
-function TaskQueue({ session }) {
+function TaskQueue({ session }: { session: SessionState | null }) {
   const tasks = session?.taskQueue || [];
   return (
     <section className="queue">
@@ -163,11 +281,19 @@ function TaskQueue({ session }) {
   );
 }
 
-function ProfileManager({ profile, settings, onSave, activeTabId, setNotice }) {
-  const [draft, setDraft] = useState(profile);
+type ProfileManagerProps = {
+  profile: ProfileState;
+  settings: SettingsState;
+  onSave: (profile: ProfileState) => Promise<void>;
+  activeTabId?: number;
+  setNotice: React.Dispatch<React.SetStateAction<string>>;
+};
+
+function ProfileManager({ profile, settings, onSave, activeTabId, setNotice }: ProfileManagerProps) {
+  const [draft, setDraft] = useState<ProfileState>(profile);
   const [resumeText, setResumeText] = useState(profile.resumeText || '');
   const [jobDescription, setJobDescription] = useState('');
-  const [atsResult, setAtsResult] = useState(profile.latestAtsResult || null);
+  const [atsResult, setAtsResult] = useState<AtsResult | null>(profile.latestAtsResult || null);
   const [generatedResume, setGeneratedResume] = useState(profile.latestGeneratedResume || '');
   useEffect(() => {
     setDraft(profile);
@@ -175,9 +301,9 @@ function ProfileManager({ profile, settings, onSave, activeTabId, setNotice }) {
     setAtsResult(profile.latestAtsResult || null);
     setGeneratedResume(profile.latestGeneratedResume || '');
   }, [profile]);
-  const update = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
+  const update = (key: keyof ProfileState, value: string | string[]) => setDraft((current) => ({ ...current, [key]: value }));
 
-  async function uploadResume(event) {
+  async function uploadResume(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
     const text = await readResumeFile(file);
@@ -196,7 +322,7 @@ function ProfileManager({ profile, settings, onSave, activeTabId, setNotice }) {
 
   async function importCurrentPageJob() {
     if (!activeTabId) return;
-    const response = await sendMessage({ type: 'READ_PAGE', tabId: activeTabId });
+    const response = await sendMessage<{ page?: PageState }>({ type: 'READ_PAGE', tabId: activeTabId });
     if (!response?.ok) {
       setNotice(response?.error || 'Could not read the current page.');
       return;
@@ -219,7 +345,7 @@ function ProfileManager({ profile, settings, onSave, activeTabId, setNotice }) {
         return;
       }
       setNotice('Reading the open job page...');
-      const response = await sendMessage({ type: 'READ_PAGE', tabId: activeTabId });
+      const response = await sendMessage<{ page?: PageState }>({ type: 'READ_PAGE', tabId: activeTabId });
       if (!response?.ok) {
         setNotice(response?.error || 'Could not read the current job page.');
         return;
@@ -236,7 +362,7 @@ function ProfileManager({ profile, settings, onSave, activeTabId, setNotice }) {
     let tailored = buildTailoredResume(draft, baseText, activeJobDescription, analysis);
     let source = 'local built-in';
     if (settings?.llm?.provider && settings.llm.provider !== 'local') {
-      const aiResponse = await sendMessage({
+      const aiResponse = await sendMessage<{ content?: string }>({
         type: 'GENERATE_RESUME_AI',
         payload: { profile: draft, resumeText: baseText, jobDescription: activeJobDescription, analysis }
       });
@@ -347,29 +473,34 @@ function ProfileManager({ profile, settings, onSave, activeTabId, setNotice }) {
   );
 }
 
-function SettingsPanel({ settings, onSave }) {
-  const [draft, setDraft] = useState(settings);
+type SettingsPanelProps = {
+  settings: SettingsState;
+  onSave: (settings: SettingsState) => Promise<void>;
+};
+
+function SettingsPanel({ settings, onSave }: SettingsPanelProps) {
+  const [draft, setDraft] = useState<SettingsState>(settings);
   const [testStatus, setTestStatus] = useState('');
-  const [modelOptions, setModelOptions] = useState([]);
+  const [modelOptions, setModelOptions] = useState<string[]>([]);
   useEffect(() => setDraft(settings), [settings]);
   const llm = { ...defaultSettings.llm, ...(draft.llm || {}) };
-  const updateLlm = (key, value) => setDraft((current) => ({ ...current, llm: { ...llm, [key]: value } }));
-  const changeProvider = (provider) => {
+  const updateLlm = (key: keyof LlmSettings, value: string) => setDraft((current) => ({ ...current, llm: { ...current.llm, [key]: value } }));
+  const changeProvider = (provider: Provider) => {
     const model = providerDefaultModel(provider);
     setModelOptions(model === 'local-built-in' ? [model] : []);
     setDraft((current) => ({
       ...current,
       llm: {
-        ...llm,
+        ...current.llm,
         provider,
         model,
-        baseUrl: provider === 'custom' ? llm.baseUrl : ''
+        baseUrl: provider === 'custom' ? current.llm.baseUrl : ''
       }
     }));
   };
   async function loadModels() {
     setTestStatus('Loading models...');
-    const response = await sendMessage({ type: 'LIST_AI_MODELS', config: llm });
+    const response = await sendMessage<{ models?: string[] }>({ type: 'LIST_AI_MODELS', config: llm });
     if (!response?.ok) {
       setTestStatus(response?.error || 'Could not load models.');
       return;
@@ -388,7 +519,7 @@ function SettingsPanel({ settings, onSave }) {
       setTestStatus(response?.error || 'Connection failed.');
       return;
     }
-    const modelsResponse = await sendMessage({ type: 'LIST_AI_MODELS', config: llm });
+    const modelsResponse = await sendMessage<{ models?: string[] }>({ type: 'LIST_AI_MODELS', config: llm });
     if (modelsResponse?.ok) {
       const models = modelsResponse.models || [];
       setModelOptions(models);
@@ -405,7 +536,7 @@ function SettingsPanel({ settings, onSave }) {
       <h2>Settings</h2>
       <label className="field">
         <span>AI Mode</span>
-        <select value={llm.provider} onChange={(event) => changeProvider(event.target.value)}>
+        <select value={llm.provider} onChange={(event) => changeProvider(event.target.value as Provider)}>
           <option value="local">Local built-in chat</option>
           <option value="ollama">Ollama local</option>
           <option value="openai">OpenAI / ChatGPT API</option>
@@ -446,7 +577,7 @@ function SettingsPanel({ settings, onSave }) {
   );
 }
 
-function JobLog({ jobs, onExport }) {
+function JobLog({ jobs, onExport }: { jobs: JobRecord[]; onExport: () => Promise<unknown> }) {
   return (
     <section className="panelView">
       <div className="splitHeader">
@@ -460,7 +591,7 @@ function JobLog({ jobs, onExport }) {
   );
 }
 
-function JobRow({ job }) {
+function JobRow({ job }: { job: JobRecord }) {
   return (
     <article className="jobRow">
       <strong>{job.jobTitle || 'Untitled role'}</strong>
@@ -470,7 +601,7 @@ function JobRow({ job }) {
   );
 }
 
-function Field({ label, value, onChange, type = 'text' }) {
+function Field({ label, value, onChange, type = 'text' }: { label: string; value?: string; onChange: (value: string) => void; type?: string }) {
   return (
     <label className="field">
       <span>{label}</span>
@@ -479,21 +610,21 @@ function Field({ label, value, onChange, type = 'text' }) {
   );
 }
 
-const defaultSettings = {
+const defaultSettings: SettingsState = {
   llm: { provider: 'local', model: 'llama3.1', ollamaEndpoint: 'http://localhost:11434', apiKey: '', baseUrl: '' },
   requireConfirmation: true,
   actionDelayMs: 900,
   maxApplicationsPerSession: 20
 };
 
-function providerDefaultModel(provider) {
+function providerDefaultModel(provider: Provider) {
   if (provider === 'openai' || provider === 'codex') return 'gpt-4o';
   if (provider === 'anthropic') return 'claude-3-5-sonnet-latest';
   if (provider === 'ollama') return 'llama3.1';
   return 'local-built-in';
 }
 
-const defaultProfile = {
+const defaultProfile: ProfileState = {
   firstName: '',
   lastName: '',
   email: '',
@@ -507,24 +638,26 @@ const defaultProfile = {
   resumeVersions: []
 };
 
-createRoot(document.getElementById('root')).render(<App />);
+const rootElement = document.getElementById('root');
+if (!rootElement) throw new Error('Root element not found.');
+createRoot(rootElement).render(<App />);
 
-async function sendMessage(message) {
+async function sendMessage<T extends Record<string, unknown> = Record<string, unknown>>(message: Record<string, unknown>): Promise<ApiResponse<T>> {
   try {
-    return await runtime.sendMessage(message);
+    return await runtime.sendMessage(message) as ApiResponse<T>;
   } catch (error) {
-    return { ok: false, error: error.message };
+    return { ok: false, error: errorMessage(error) } as ApiResponse<T>;
   }
 }
 
-function validateProfile(profile) {
+function validateProfile(profile: ProfileState): { ok: boolean; message?: string } {
   if (!profile.firstName?.trim()) return { ok: false, message: 'First name is required before saving.' };
   if (!profile.lastName?.trim()) return { ok: false, message: 'Last name is required before saving.' };
   if (profile.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email)) return { ok: false, message: 'Email format looks invalid.' };
   return { ok: true };
 }
 
-async function readResumeFile(file) {
+async function readResumeFile(file: File): Promise<string> {
   const buffer = await file.arrayBuffer();
   const lowerName = file.name.toLowerCase();
   if (file.type === 'application/pdf' || lowerName.endsWith('.pdf')) {
@@ -538,22 +671,22 @@ async function readResumeFile(file) {
   return raw.replace(/\s+/g, ' ').trim().slice(0, 30000);
 }
 
-async function extractPdfText(buffer) {
+async function extractPdfText(buffer: ArrayBuffer): Promise<string> {
   const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
-  const pages = [];
+  const pages: string[] = [];
   for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
     const page = await pdf.getPage(pageNumber);
     const content = await page.getTextContent();
-    pages.push(content.items.map((item) => item.str).join(' '));
+    pages.push(content.items.map((item) => 'str' in item ? item.str : '').join(' '));
   }
   return normalizeResumeText(pages.join('\n'));
 }
 
-function normalizeResumeText(text) {
+function normalizeResumeText(text: string): string {
   return text.replace(/\s+/g, ' ').trim().slice(0, 30000);
 }
 
-function getCleanJobDescription(page = {}) {
+function getCleanJobDescription(page: PageState = {}): string {
   return [
     page.jobDetails?.title ? `Role: ${page.jobDetails.title}` : '',
     page.jobDetails?.company ? `Company: ${page.jobDetails.company}` : '',
@@ -563,7 +696,7 @@ function getCleanJobDescription(page = {}) {
   ].filter(Boolean).join('\n');
 }
 
-function extractSkills(text) {
+function extractSkills(text: string): string[] {
   const catalog = [
     'Python', 'Java', 'JavaScript', 'TypeScript', 'React', 'Node.js', 'SQL', 'PostgreSQL', 'MySQL',
     'AWS', 'Azure', 'GCP', 'Docker', 'Kubernetes', 'Airflow', 'Spark', 'Kafka', 'Tableau', 'Power BI',
@@ -574,7 +707,7 @@ function extractSkills(text) {
   return catalog.filter((skill) => haystack.includes(skill.toLowerCase()));
 }
 
-function scoreResumeForJob(resumeText, jobDescription, skills) {
+function scoreResumeForJob(resumeText: string, jobDescription: string, skills: string[]): AtsResult {
   const jobKeywords = importantKeywords(jobDescription);
   const resume = `${resumeText} ${(skills || []).join(' ')}`.toLowerCase();
   const matchedKeywords = jobKeywords.filter((keyword) => resume.includes(keyword.toLowerCase()));
@@ -591,7 +724,7 @@ function scoreResumeForJob(resumeText, jobDescription, skills) {
   };
 }
 
-function importantKeywords(text) {
+function importantKeywords(text: string): string[] {
   const stop = new Set([
     'and', 'the', 'with', 'for', 'you', 'your', 'our', 'will', 'are', 'from', 'that', 'this', 'have', 'has',
     'role', 'team', 'work', 'job', 'experience', 'skills', 'requirements', 'description', 'what', 'need',
@@ -605,7 +738,7 @@ function importantKeywords(text) {
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 35).map(([word]) => word);
 }
 
-function buildTailoredResume(profile, baseText, jobDescription, analysis) {
+function buildTailoredResume(profile: ProfileState, baseText: string, jobDescription: string, analysis: AtsResult): string {
   const name = [profile.firstName, profile.lastName].filter(Boolean).join(' ') || 'Candidate';
   const contact = [profile.email, profile.phone, profile.linkedinUrl, profile.githubUrl].filter(Boolean).join(' | ');
   const highlights = mergeUnique(profile.skills || [], analysis.matchedSkills || [], analysis.missingKeywords.slice(0, 8));
@@ -631,15 +764,19 @@ function buildTailoredResume(profile, baseText, jobDescription, analysis) {
   ].join('\n');
 }
 
-function mergeUnique(...lists) {
+function mergeUnique(...lists: Array<Array<string | undefined> | string[]>): string[] {
   return [...new Set(lists.flat().filter(Boolean).map((item) => String(item).trim()).filter(Boolean))];
 }
 
-function downloadText(filename, content) {
+function downloadText(filename: string, content: string): void {
   const url = URL.createObjectURL(new Blob([content], { type: 'text/plain' }));
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = filename;
   anchor.click();
   URL.revokeObjectURL(url);
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
